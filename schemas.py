@@ -143,7 +143,7 @@ class PersonResponse(PersonBase):
 class RelationshipBase(BaseModel):
     person1_id: int
     person2_id: int
-    relationship_type: Literal["spouse", "parent"]
+    relationship_type: Literal["spouse", "parent", "sibling", "other"]
     subtype: Optional[Literal["biological", "adoptive"]] = "biological"
     start_date: Optional[str] = None
     end_date: Optional[str] = None
@@ -152,7 +152,7 @@ class RelationshipCreate(RelationshipBase):
     pass
 
 class RelationshipUpdate(BaseModel):
-    relationship_type: Optional[Literal["spouse", "parent"]] = None
+    relationship_type: Optional[Literal["spouse", "parent", "sibling", "other"]] = None
     subtype: Optional[Literal["biological", "adoptive"]] = None
     start_date: Optional[str] = None
     end_date: Optional[str] = None
@@ -186,7 +186,7 @@ class GraphEdge(BaseModel):
     id: int
     source: int  # person1_id
     target: int  # person2_id
-    type: str    # "spouse", "parent"
+    type: str    # "spouse", "parent", "sibling", "other"
     subtype: str
     start_date: Optional[str] = None
     end_date: Optional[str] = None

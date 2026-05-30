@@ -1,9 +1,10 @@
 import os
 import sys
 import subprocess
+import shutil
 
 def build():
-    print("جاري بناء تطبيق سُلالة لسطح المكتب...")
+    print("جاري بناء تطبيق سُلالة لسطح المكتب (PyQt6)...")
     
     # التأكد من تثبيت PyInstaller
     try:
@@ -12,16 +13,13 @@ def build():
         print("PyInstaller غير مثبت. جاري التثبيت...")
         subprocess.check_call([sys.executable, "-m", "pip", "install", "pyinstaller"])
         
-    import shutil
     # Clean previous builds to avoid PermissionError
     if os.path.exists("build"):
         shutil.rmtree("build", ignore_errors=True)
     if os.path.exists("dist/FamilyTree"):
         shutil.rmtree("dist/FamilyTree", ignore_errors=True)
         
-    # إعدادات PyInstaller
-    # نستخدم --onedir (مجلد واحد) بدلاً من --onefile (ملف واحد) 
-    # لأن التطبيق يحتوي على مكتبات كبيرة (مثل FastAPI و PyWebView) وملف واحد سيجعل التطبيق بطيئاً جداً في الفتح
+    # إعدادات PyInstaller لـ PyQt6
     args = [
         sys.executable, "-m", "PyInstaller",
         "--clean",
@@ -29,21 +27,12 @@ def build():
         "--onedir",
         "--windowed", # إخفاء شاشة الكونسول السوداء
         "--name=FamilyTree",
-        "--add-data=templates;templates",
-        "--add-data=static;static",
-        "--hidden-import=uvicorn.logging",
-        "--hidden-import=uvicorn.loops",
-        "--hidden-import=uvicorn.loops.auto",
-        "--hidden-import=uvicorn.protocols",
-        "--hidden-import=uvicorn.protocols.http",
-        "--hidden-import=uvicorn.protocols.http.auto",
-        "--hidden-import=uvicorn.protocols.websockets",
-        "--hidden-import=uvicorn.protocols.websockets.auto",
-        "--hidden-import=uvicorn.lifespan",
-        "--hidden-import=uvicorn.lifespan.on",
+        "--icon=icon.ico",
+        "--add-data=gui/styles.qss;gui",
         "--hidden-import=sqlite3",
         "--hidden-import=pytesseract",
-        "desktop_launcher.py"
+        "--hidden-import=PyQt6",
+        "desktop_main.py"
     ]
     
     print(f"Running command: {' '.join(args)}")

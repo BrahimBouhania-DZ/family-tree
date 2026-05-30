@@ -6,7 +6,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
 from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak, KeepTogether
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak, KeepTogether, Flowable
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
@@ -74,6 +74,78 @@ def register_arabic_font() -> str:
         print("Warning: No TrueType Arabic font could be registered. Falling back to Helvetica.")
         
     return font_name
+
+class TreeDrawingFlowable(Flowable):
+    def __init__(self, people, parents, children, font_name, width=17*cm, height=22*cm):
+        super().__init__()
+        self.width = width
+        self.height = height
+        self.people = people
+        self.parents = parents
+        self.children = children
+        self.font_name = font_name
+        self.people_by_id = {p["id"]: p for p in people}
+
+    def draw(self):
+        canvas = self.canv
+        canvas.saveState()
+        
+        gen_levels = {}
+        roots = []
+        for p in self.people:
+            if not self.parents.get(p["id"]):
+                roots.append(p["id"])
+                
+        def assign_gen(pid, gen):
+            gen_levels[pid] = max(gen_levels.get(pid, 1), gen)
+            for cid in self.children.get(pid, []):
+                assign_gen(cid, gen + 1)
+                
+        for r in roots:
+            assign_gen(r, 1)
+            
+        for p in self.people:
+            if p["id"] not in gen_levels:
+                gen_levels[p["id"]] = 1
+                
+        max_gen = max(gen_levels.values()) if gen_levels else 1
+        by_gen = {}
+        for pid, gen in gen_levels.items():
+            by_gen.setdefault(gen, []).append(pid)
+            
+        node_width = 80
+        node_height = 30
+        y_spacing = self.height / (max_gen + 1) if max_gen > 0 else self.height
+        
+        positions = {}
+        for gen in range(1, max_gen + 1):
+            level_nodes = by_gen.get(gen, [])
+            x_spacing = self.width / (len(level_nodes) + 1)
+            y_pos = self.height - (gen * y_spacing)
+            for i, pid in enumerate(level_nodes):
+                x_pos = (i + 1) * x_spacing
+                positions[pid] = (x_pos, y_pos)
+                
+        canvas.setStrokeColor(colors.HexColor("#BDC3C7"))
+        canvas.setLineWidth(1)
+        for pid, (x, y) in positions.items():
+            for cid in self.children.get(pid, []):
+                if cid in positions:
+                    cx, cy = positions[cid]
+                    canvas.line(x, y - node_height/2, cx, cy + node_height/2)
+                    
+        canvas.setFont(self.font_name, 8)
+        for pid, (x, y) in positions.items():
+            p = self.people_by_id[pid]
+            is_male = p.get('gender') == 'male'
+            canvas.setFillColor(colors.HexColor("#89B4FA") if is_male else colors.HexColor("#F5C2E7"))
+            canvas.setStrokeColor(colors.HexColor("#1F4E79"))
+            canvas.roundRect(x - node_width/2, y - node_height/2, node_width, node_height, 4, fill=1, stroke=1)
+            canvas.setFillColor(colors.black)
+            name = f"{p.get('first_name','')} {p.get('last_name','')}"
+            canvas.drawCentredString(x, y - 3, ar(name))
+            
+        canvas.restoreState()
 
 class HeritageBookGenerator:
     """
@@ -284,10 +356,10 @@ class HeritageBookGenerator:
         # ==========================================
         story.append(Paragraph(ar("المقدمة والتصدير"), h1_style))
         intro_text = (
-            "الحمد لله رب العالمين الذي خلقنا من نفس واحدة وجعلنا شعوباً وقبائل لنتعارف، والصلاة والسلام على "
-            "سيدنا محمد وعلى آله وصحبه أجمعين. أما بعد:\n\n"
-            "فهذا كتاب الإرث العائلي وسجل الأنساب والترجمات لشجرة العائلة المباركة، تم تجميعه وحفظه ليكون "
-            "رابطاً يجمع الأجيال ونبراساً يضيء للأحفاد مسيرة آبائهم وأجدادهم العطرة، وصيانة لتاريخ العائلة الممتد."
+            "الحمد لله رب العالمين القائل في محكم التنزيل: ﴿يَا أَيُّهَا النَّاسُ إِنَّا خَلَقْنَاكُم مِّن ذَكَرٍ وَأُنثَىٰ وَجَعَلْنَاكُمْ شُعُوبًا وَقَبَائِلَ لِتَعَارَفُوا ۚ إِنَّ أَكْرَمَكُمْ عِندَ اللَّهِ أَتْقَاكُمْ ۚ إِنَّ اللَّهَ عَلِيمٌ خَبِيرٌ﴾ [سورة الحجرات: 13]، "
+            "والصلاة والسلام على المبعوث رحمة للعالمين، سيدنا محمد (صلى الله عليه وسلم) القائل: «تَعَلَّمُوا مِنْ أَنْسَابِكُمْ مَا تَصِلُونَ بِهِ أَرْحَامَكُمْ، فَإِنَّ صِلَةَ الرَّحِمِ مَحَبَّةٌ فِي الأَهْلِ، مَثْرَاةٌ فِي الْمَالِ، مَنْسَأَةٌ فِي الأَثَرِ» (رواه الترمذي: 1979). أما بعد:\n\n"
+            "فهذا كتاب الإرث العائلي وسجل الأنساب الموثق لشجرة العائلة المباركة، جُمعت أوراقه وحُفظت مآثره ليكون رابطاً متيناً يجمع الأجيال، ونبراساً يضيء للأحفاد مسيرة آبائهم وأجدادهم العطرة. "
+            "إن توثيق هذا التاريخ ليس مجرد سرد للأسماء، بل هو صيانة لهوية العائلة الممتدة، وترسيخ للانتماء، وإحياء للذكريات التي شكلت جذور هذه الشجرة الطيبة التي أصلها ثابت وفرعها في السماء."
         )
         story.append(Paragraph(ar(intro_text), body_style))
         story.append(Spacer(1, 15))
@@ -321,10 +393,10 @@ class HeritageBookGenerator:
         # ==========================================
         # 3. TRIBAL & BRANCH CLASSIFICATIONS (الأفرع والقبائل)
         # ==========================================
-        story.append(Paragraph(ar("التوزع الهيكلي والقبلي للعائلة"), h1_style))
+        story.append(Paragraph(ar("الامتداد القبلي والتشعبات الأسرية"), h1_style))
         branch_intro = (
-            "يوضح هذا القسم التقسيمات القبلية والأسرية التي ينتمي إليها أفراد العائلة الموثقون في النظام، "
-            "مما يسهل فهم التفرع والروابط الاجتماعية الكبرى:"
+            "يسلط هذا القسم الضوء على الامتداد القبلي والتشعبات الأسرية التي تنضوي تحتها العائلة الكريمة، "
+            "ليكون شاهداً على عراقة الأصول وترابط الفروع الكبرى:"
         )
         story.append(Paragraph(ar(branch_intro), body_style))
         story.append(Spacer(1, 10))
@@ -355,8 +427,8 @@ class HeritageBookGenerator:
         # ==========================================
         # 4. BIOGRAPHIES BY GENERATIONS (سير الأعضاء وتراجمهم)
         # ==========================================
-        story.append(Paragraph(ar("تراجم وسير أعضاء الشجرة العائلية"), h1_style))
-        story.append(Paragraph(ar("نسرد في هذا القسم تفاصيل وبيانات وسير أعضاء العائلة الكرام مصنفين حسب الأجيال الزمنية:"), body_style))
+        story.append(Paragraph(ar("تراجم وسير أعلام الشجرة العائلية"), h1_style))
+        story.append(Paragraph(ar("يحتفي هذا الفصل بذكر سير ومناقب أفراد العائلة الكرام، حيث نُسطر إرثهم ونوثق مسيرتهم عبر الأجيال المتعاقبة، تقديراً لجهودهم وتخليداً لذكراهم:"), body_style))
         story.append(Spacer(1, 15))
         
         gen_layers = self._get_generation_layers()
@@ -444,6 +516,19 @@ class HeritageBookGenerator:
                 # Keep individual person record together to avoid breaking pages mid-card
                 story.append(KeepTogether(profile_card))
                 
+        story.append(PageBreak())
+        
+        # ==========================================
+        # 5. FAMILY TREE DIAGRAM (المشجر العائلي الشامل)
+        # ==========================================
+        story.append(Paragraph(ar("المشجر العائلي الشامل"), h1_style))
+        story.append(Paragraph(ar("رسم بياني هيكلي يوضح تفرع الأجيال وتراص الأصول والفروع لشجرة العائلة الموثقة:"), body_style))
+        story.append(Spacer(1, 20))
+        
+        # Add the native vector tree flowable
+        tree_diagram = TreeDrawingFlowable(self.people, self.parents, self.children, self.font_name)
+        story.append(tree_diagram)
+
         # Draw dynamic page layout
         def add_page_number(canvas, doc):
             canvas.saveState()
